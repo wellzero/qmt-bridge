@@ -15,6 +15,7 @@ BSON 断言崩溃。
 
 import argparse
 import os
+import sys
 
 from .config import EnvFileLoad, Settings, _load_env_file, reset_settings
 
@@ -165,12 +166,14 @@ def main():
 
     # 为应用自身的 logger 配置 handler，使 qmt_bridge.* 的日志能输出到控制台。
     # Uvicorn 只配置 uvicorn.* 系列 logger，不会影响应用自定义的 logger。
+    # 注意：必须使用 stdout —— Python logging 默认写 stderr，PowerShell 会把
+    # 原生命令的 stderr 输出包装成 NativeCommandError 误报。
     import logging
 
     app_logger = logging.getLogger("qmt_bridge")
     app_logger.setLevel(getattr(logging, settings.log_level.upper(), logging.INFO))
     if not app_logger.handlers:
-        handler = logging.StreamHandler()
+        handler = logging.StreamHandler(sys.stdout)
         handler.setFormatter(
             logging.Formatter("%(asctime)s - %(levelname)s:     %(name)s - %(message)s")
         )
@@ -182,6 +185,18 @@ def main():
 
     # 创建 FastAPI 应用实例
     app = create_app(settings)
+
+    # uvicorn 默认 handler 也写 stderr，同样会让 PowerShell 报 NativeCommandError，
+    # 这里复用其默认配置、仅把输出流改为 stdout。
+    import copy
+
+    from uvicorn.config import LOGGING_CONFIG
+
+    log_config = copy.deepcopy(LOGGING_CONFIG)
+    for _h in log_config.get("handlers", {}).values():
+        if "stream" in _h:
+            _h["stream"] = "ext://sys.stdout"
+
     # 启动 Uvicorn ASGI 服务器
     uvicorn.run(
         app,
@@ -190,6 +205,7 @@ def main():
         log_level=settings.log_level,
         workers=settings.workers,
         timeout_graceful_shutdown=3,
+        log_config=log_config,
     )
 
 
@@ -229,7 +245,7 @@ def scheduler_main():
     app_logger = logging.getLogger("qmt_bridge")
     app_logger.setLevel(getattr(logging, args.log_level.upper(), logging.INFO))
     if not app_logger.handlers:
-        handler = logging.StreamHandler()
+        handler = logging.StreamHandler(sys.stdout)  # 同 main()：避免 PowerShell NativeCommandError
         handler.setFormatter(
             logging.Formatter("%(asctime)s - %(levelname)s:     %(name)s - %(message)s")
         )
