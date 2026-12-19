@@ -209,6 +209,9 @@ def _financial_data_to_records(data: dict) -> dict:
         }
     """
     result: dict = {}
+    if data is None:
+        # xtdata 在数据未下载或行情服务未连接时可能返回 None
+        return result
     for stock, tables in data.items():
         stock_data: dict = {}
         if isinstance(tables, dict):

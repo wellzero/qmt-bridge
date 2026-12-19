@@ -144,9 +144,14 @@ smoke-paper-queue *ARGS:
 dashboard:
     streamlit run dashboard/app.py
 
-# 启动模拟交易结果仪表盘（http://localhost:8501）
+# 启动模拟交易结果 Web 仪表盘（http://localhost:8501，FastAPI + 已构建前端）
+# 首次使用或前端源码变更后先执行 paper-web-build；端口沿用旧 Streamlit 的 8501
 paper-dashboard:
-    streamlit run dashboard/paper-trading/trading_summary.py
+    uvicorn backend.app:app --app-dir dashboard/paper-trading --port 8501
+
+# 构建模拟交易 Web 前端（需要 node/npm；dist 随仓库发布供无 node 环境部署）
+paper-web-build:
+    cd dashboard/paper-trading/frontend && npm install && npm run build
 
 # ─────────────────────────── 文档 ───────────────────────────
 

@@ -5,7 +5,7 @@
 - xtdata.get_financial_data()  — 获取财务报表数据（利润表、资产负债表、现金流量表等）
 """
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from ..xtdata_source import xtdata
 
 from ..helpers import _financial_data_to_records, _numpy_to_python
@@ -43,13 +43,17 @@ def get_financial_data(
     # 将逗号分隔的字符串转换为列表
     stock_list = [s.strip() for s in stocks.split(",")]
     table_list = [t.strip() for t in tables.split(",") if t.strip()] if tables else []
-    raw = xtdata.get_financial_data(
-        stock_list,
-        table_list=table_list,
-        start_time=start_time,
-        end_time=end_time,
-        report_type=report_type,
-    )
+    try:
+        raw = xtdata.get_financial_data(
+            stock_list,
+            table_list=table_list,
+            start_time=start_time,
+            end_time=end_time,
+            report_type=report_type,
+        )
+    except Exception as exc:
+        # 上游（QMT 行情服务 / RPC 服务端）失败时返回 502 及原因
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"data": _financial_data_to_records(raw)}
 
 

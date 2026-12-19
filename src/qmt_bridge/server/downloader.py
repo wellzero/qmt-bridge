@@ -22,6 +22,7 @@ from typing import Callable
 
 import pandas as pd
 from .xtdata_source import xtdata
+from .helpers import compat_only_kwargs
 
 # 直接调用 client.supply_history_data2() 绕过 xtquant 的 download_history_data2 bug:
 # 当 result=True（数据已缓存）时，xtquant 的轮询循环永远挂起（回调不触发）。
@@ -330,16 +331,20 @@ def _download_history_data2_bigqmt(
         for code in stock_list:
             statuses.setdefault(code, f"error: {exc}")
 
-    # 数据落点探测：ok / nodata
+    # 数据落点探测：ok / nodata。短超时防止下载已超时后探测再挂满 120s。
     for batch in make_batches(list(stock_list), PROBE_BATCH_SIZE):
         try:
             data = xtdata.get_market_data_ex(
-                field_list=["close"],
-                stock_list=batch,
-                period=period,
-                start_time=start_time,
-                end_time=end_time,
-                count=1,
+                **compat_only_kwargs(
+                    xtdata.get_market_data_ex,
+                    field_list=["close"],
+                    stock_list=batch,
+                    period=period,
+                    start_time=start_time,
+                    end_time=end_time,
+                    count=1,
+                    timeout_seconds=15.0,
+                )
             )
         except Exception as exc:
             logger.warning("bigqmt 下载落点探测失败: %s", exc)

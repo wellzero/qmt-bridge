@@ -1,116 +1,114 @@
-# Trading Summary
+# Paper Trading Dashboard
 
-基于 Streamlit 的独立 HTTP 仪表盘，用于可视化展示 ``data/paper_trading`` 下的所有模拟交易账户结果。
+模拟交易结果 Web 仪表盘：可视化展示 ``data/paper_trading`` 下的所有模拟交易账户。
+前后端分离架构：
+
+- **后端** ``backend/``：FastAPI，复用同目录纯逻辑模块（``data_loader`` / ``pricing`` /
+  ``monitor`` / ``process_control``），REST API 前缀 ``/api``
+- **前端** ``frontend/``：React + TypeScript + Vite，图表用 Plotly.js（dist 随仓库发布）
 
 ## 功能
 
-- 总览：账户数量、总资产、总盈亏、总成交笔数
-- 账户列表：所有账户的资金、市值、收益率、成交笔数等
-- 账户详情：
-  - 账户配置（价格源、手续费率、最低手续费、印花税率等）
-  - 资产变化趋势图（可用资金、持仓市值、总资产）
-  - 全部委托记录
-  - 由委托记录推导的当前持仓（仅供参考）
+- **Trading Summary**：总览卡片、账户列表（点击行切换）、账户详情（实时盈亏、持仓、
+  资产/委托走势图、委托记录含最新价与估算盈亏）、新增 / 删除模拟账户、一键获取最新价
+- **Today's Trading**：当日有委托的账户总览与明细
+- **Asset History**：全部账户 × 全交易日总资产走势（组合合计曲线 + 每账户分面小图）、
+  日收盘价重估无委托日、明细表
+- **Account Status**：账户状态监控（今日废单 / 无近期交易 / 未交易 / 已停用）、
+  策略日志进程监控（最后写入 / 错误计数）、逐策略 启动 / 停止 / 重启、
+  日志分页浏览（第 1 页为最新）、自动刷新
 
-## 运行方式
+## 运行
 
-### 1. 安装仪表盘依赖
-
-```bash
-just install-dashboard
-```
-
-或
+### 生产模式（后端托管已构建前端）
 
 ```bash
-pip install -e ".[dashboard]"
+just paper-dashboard        # uvicorn :8501，前端 dist 已由仓库携带
 ```
 
-### 2. 启动仪表盘
+或：
 
 ```bash
-streamlit run dashboard/paper-trading/trading_summary.py
+uvicorn backend.app:app --app-dir dashboard/paper-trading --port 8501
 ```
 
-或使用 just 快捷命令：
+访问 http://localhost:8501
+
+### 子路径部署（如 http://host:8080/papertrading/）
+
+前端构建产物默认以 ``/papertrading/`` 为 base（资源与 API 请求都带该前缀）；
+后端中间件对 ``/papertrading`` 前缀自动剥离，因此反代**剥离或不剥离前缀都能工作**：
+
+```nginx
+# 形态 A：剥离前缀（推荐）
+location /papertrading/ { proxy_pass http://127.0.0.1:8501/; }
+# 形态 B：透传前缀（后端中间件自动剥离）
+location /papertrading/ { proxy_pass http://127.0.0.1:8501; }
+```
+
+部署在其他子路径时：``PAPER_WEB_BASE=/your/path/ npm run build`` 重新构建前端，
+并用环境变量 ``PAPER_WEB_PREFIX=/your/path`` 启动后端；根路径部署用
+``PAPER_WEB_BASE=/ npm run build`` 且 ``PAPER_WEB_PREFIX=``（空串停用剥离）。
+
+VM / 生产环境用仓库根目录 ``stream-lit.sh``（start/stop/restart/status，端口 8501）管理。
+
+### 开发模式（前端热更新）
 
 ```bash
-just paper-dashboard
+uvicorn backend.app:app --app-dir dashboard/paper-trading --port 8501   # 终端 1
+cd dashboard/paper-trading/frontend && npm run dev                      # 终端 2，:5173
 ```
 
-默认访问：http://localhost:8501
+Vite dev server 将 ``/api`` 代理到 :8501。
 
-## 认证
-
-仪表盘默认启用登录，初始凭据：
-
-- **用户名**: `admin`
-- **密码**: `quant2024`
-
-登录后可在侧边栏点击「退出登录」。
-
-## 交互式交易图表
-
-在「账户列表」中点击任意策略/账户行，即可在「账户详情」中查看该账户的交互式图表：
-
-- **X 轴**：委托日期时间
-- **Y 轴**：总资产（可用资金 + 持仓市值）
-- **蓝色曲线**：总资产变化
-- **橙色菱形标记**：每笔委托的时点
-- **悬停提示**：将鼠标移到橙色标记上，可查看该笔委托的时间、股票代码、方向、委托量、成交量、成交价、手续费、印花税、状态及总资产
-
-> 账户切换方式：在「账户列表」表格中点击目标行即可；默认展示第一个账户。
-
-## 实时盈亏估算
-
-仪表盘支持基于**当前价/收盘价**的实时盈亏估算：
-
-- **交易时段**：读取 ``data/paper_trading/prices/current.json``，使用盘中最新价估算持仓市值与浮动盈亏。
-- **收盘后**：读取 ``data/paper_trading/prices/YYYYMMDD.json``，使用当日收盘价估算。
-- 价格源优先级：盘中最新价 → 当日收盘价 → 账户配置 ``static_prices`` → 最近成交价兜底。
-
-仪表盘打开时会自动按上述价格源重新计算所有账户的实时盈亏，因此**总览卡片**和**账户列表**中的总资产、收益率等数据会随价格缓存实时变化。
-
-此外，页面加载时若发现价格缓存不是当日的（隔夜、周末或服务侧从未落盘），会**自动从 qmt-server 同步一轮行情**（实时价优先，取不到时回退最近交易日收盘价），避免总资产按过期的委托日成交价估值；侧边栏的 qmt-server 主机/端口/API Key 配置同样适用于该自动同步。
-
-账户详情的**委托记录**表格也会显示每只股票的**最新价**以及该笔委托按最新价估算的**盈亏**（买入按 ``(最新价 - 成交价) × 成交量``、卖出按反向计算）。
-
-### 一键获取最新价
-
-在侧边栏填写 qmt-server 地址与 API Key 后，点击 **"获取最新价"** 按钮即可：
-
-1. 从 qmt-server ``/api/market/full_tick`` 接口拉取所有持仓股票的最新价。
-2. 保存到 ``data/paper_trading/prices/current.json``。
-3. 重新计算所有账户的实时盈亏并刷新仪表盘。
-
-更新价格缓存的方式：
+### 构建前端
 
 ```bash
-# 交易时段更新盘中最新价
-just update-paper-price-cache --host <qmt-server-host> --port 8083 --api-key <key>
-
-# 收盘后更新当日收盘价
-just update-paper-close-price --host <qmt-server-host> --port 8083 --api-key <key>
+just paper-web-build
+# 或
+cd dashboard/paper-trading/frontend && npm install && npm run build
 ```
 
-或直接用 Python：
+> Windows + UNC 路径下 npm 需经盘符映射运行：
+> ``cmd /c 'pushd "\\host\share\path" && npm install && popd'``
+> （Node 子进程不支持 UNC cwd，且 npm 11 需先 ``npm install-scripts approve esbuild``）
 
-```bash
-python scripts/update_paper_price_cache.py --host <host> --port 8083 --api-key <key>
-python scripts/update_paper_price_cache.py --close --host <host> --port 8083 --api-key <key>
-```
+## 配置
+
+侧边栏设置均存于浏览器 localStorage：
+
+- **数据目录**：默认 ``data/paper_trading``（后端按 ``PAPER_TRADING_DATA_DIR`` 环境变量解析）
+- **qmt-server 主机 / 端口 / API Key**：用于「获取最新价」与「更新每日收盘价」
+- **策略日志目录**：Account Status 页用，默认取后端 ``PAPER_TEST_LOG_DIR`` 环境变量
+
+后端环境变量兜底（自动行情同步等后台任务用）：
+``QMT_SERVER_HOST`` / ``QMT_SERVER_PORT`` / ``QMT_SERVER_API_KEY``
+
+## 行情价格源
+
+价格源优先级（与旧版一致）：当日 ``current.json`` 盘中最新价 → 当日 ``YYYYMMDD.json``
+收盘价 → 账户配置 ``static_prices`` → 委托记录最近成交价兜底。
+
+页面加载时若缓存非当日，后端自动在后台同步一轮行情（full_tick 优先，失败回退最近
+交易日收盘价），前端提示后延迟自动刷新。
 
 ## 数据目录
 
 默认读取项目根目录下的 ``data/paper_trading``。可通过以下方式修改：
 
-- 侧边栏输入框
+- 侧边栏输入框（逐请求传 ``data_dir`` 参数）
 - 环境变量 ``PAPER_TRADING_DATA_DIR``
+
+## API 冒烟
+
+```bash
+pytest tests/test_paper_web_api.py
+```
 
 ## 文件说明
 
-- ``trading_summary.py``：Streamlit 入口页面（Trading Summary）
-- ``pages/today_trading.py``：今日交易账户子页面
-- ``auth.py``：登录认证共享模块
+- ``backend/app.py``：FastAPI 应用与全部 REST 路由（含前端静态托管）
 - ``data_loader.py``：读取 ``config.json``、``summary.json`` 和 ``order/*.csv``
-- ``components.py``：页面展示组件
+- ``pricing.py``：价格缓存、实时盈亏、qmt-server 行情拉取
+- ``monitor.py``：账户状态判定、日志监控（纯计算，无 UI 依赖）
+- ``process_control.py``：策略进程 启动 / 停止 / 重启（复用 run_all_paper_tests.py）

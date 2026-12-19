@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/api.ts","./src/components.tsx","./src/format.ts","./src/main.tsx","./src/plotly.tsx","./src/theme.ts","./src/types.ts","./src/vite-env.d.ts","./src/components/AccountDetail.tsx","./src/pages/AssetHistoryPage.tsx","./src/pages/StatusPage.tsx","./src/pages/SummaryPage.tsx","./src/pages/TodayPage.tsx"],"version":"5.9.3"}

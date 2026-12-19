@@ -19,7 +19,7 @@
 一轮，之后每 24 小时定时刷新，客户端通常无需手动调用。
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from ..xtdata_source import xtdata
 
 from ..downloader import download_history_data2_safe
@@ -62,8 +62,21 @@ def download_history_data2(req: BatchDownloadRequest):
         start_time=req.start_time,
         end_time=req.end_time,
     )
+    errors = {
+        code: str(status)
+        for code, status in result.items()
+        if str(status).startswith("error")
+    }
+    if errors and len(errors) == len(result):
+        # 上游 RPC 超时/异常时如实返回 502（与 download_financial_data2 一致），
+        # 避免 HTTP 200 + status="ok" 的假成功让调用方误以为数据已落盘。
+        sample = "; ".join(f"{code}: {msg}" for code, msg in list(errors.items())[:5])
+        raise HTTPException(
+            status_code=502,
+            detail=f"history_data2 download failed ({len(errors)}/{len(result)}): {sample}",
+        )
     return {
-        "status": "ok",
+        "status": "partial" if errors else "ok",
         "stocks": req.stock_list,
         "period": req.period,
         "result": result,
@@ -216,10 +229,15 @@ def download_financial_data2(req: FinancialDownload2Request):
 
     底层调用: xtdata.download_financial_data2(stock_list, table_list=...)
     """
-    xtdata.download_financial_data2(
-        req.stock_list,
-        table_list=req.table_list,
-    )
+    try:
+        xtdata.download_financial_data2(
+            req.stock_list,
+            table_list=req.table_list,
+        )
+    except Exception as exc:
+        # 上游（QMT 行情服务 / RPC 服务端）失败时返回 502 及原因，
+        # 而不是抛出未处理的 500 traceback
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"status": "ok", "stocks": req.stock_list, "tables": req.table_list}
 
 

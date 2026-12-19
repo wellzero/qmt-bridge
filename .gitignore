@@ -6,6 +6,8 @@ __pycache__/
 *.egg-info/
 *.egg
 dist/
+# paper-trading 前端构建产物随仓库发布（VM 上无 node，直接由后端托管）
+!dashboard/paper-trading/frontend/dist/
 build/
 eggs/
 *.whl
@@ -60,3 +62,6 @@ site/
 
 # Generated chart output
 output/
+
+# Node / frontend
+node_modules/

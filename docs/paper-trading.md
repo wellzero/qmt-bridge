@@ -63,8 +63,8 @@ qmt-server --trading --paper-trading --api-key your-secret-key \
 - **策略客户端**：27 个 `*_paper_test.py` 进程（`/opt/quantfree/bin/python`），
   分布在 `bluechip/`、`cn_strategies/`、`etf/`、`joinquant/`、`month/` 分组下，
   2026-10-08 以 `setsid nohup` 方式启动（无 systemd 托管，父进程为 PID 1）。
-- **监控面板**：`dashboard/paper-trading/trading_summary.py`（Streamlit，端口 8501），
-  由仓库根目录 `stream-lit.sh`（start/stop/restart/status）管理，
+- **监控面板**：`dashboard/paper-trading/`（FastAPI 后端 + React/TS 前端，端口 8600；
+  旧 Streamlit 版已下线），由仓库根目录 `stream-lit.sh`（start/stop/restart/status）管理，
   日志 `logs/trading_summary.log`，数据同样来自 8083 API。
 - **运维通道**：`/tmp/vmctl/recv.py`（端口 8898）仅用于向 Windows 虚拟机
   下发一次性命令（GET `/cmd.txt` 读后清空），与交易链路无关；
